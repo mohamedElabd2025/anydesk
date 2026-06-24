@@ -1,0 +1,296 @@
+# =========================================================
+# AnyDesk Toolkit
+# 1 - Check if installed
+# 2 - Show version
+# 3 - Clean leftovers only
+# 4 - Full uninstall + cleanup
+# Run as Administrator
+# =========================================================
+
+Clear-Host
+
+function Pause-End {
+    Write-Host ""
+    Pause
+}
+
+function Check-Installed {
+
+    $paths = @(
+        "$env:ProgramFiles\AnyDesk\AnyDesk.exe",
+        "${env:ProgramFiles(x86)}\AnyDesk\AnyDesk.exe"
+    )
+
+    $found = $false
+
+    foreach ($path in $paths) {
+
+        if (Test-Path $path) {
+
+            Write-Host ""
+            Write-Host "[✓] AnyDesk Installed" -ForegroundColor Green
+            Write-Host "Path: $path"
+
+            $found = $true
+        }
+    }
+
+    if (-not $found) {
+
+        Write-Host ""
+        Write-Host "[X] AnyDesk Not Installed" -ForegroundColor Red
+    }
+
+    Pause-End
+}
+
+function Show-Version {
+
+    $paths = @(
+        "$env:ProgramFiles\AnyDesk\AnyDesk.exe",
+        "${env:ProgramFiles(x86)}\AnyDesk\AnyDesk.exe"
+    )
+
+    $found = $false
+
+    foreach ($path in $paths) {
+
+        if (Test-Path $path) {
+
+            $version = (Get-Item $path).VersionInfo.FileVersion
+
+            Write-Host ""
+            Write-Host "[✓] AnyDesk Version: $version" -ForegroundColor Cyan
+
+            $found = $true
+        }
+    }
+
+    if (-not $found) {
+
+        Write-Host ""
+        Write-Host "[X] AnyDesk Not Installed" -ForegroundColor Red
+    }
+
+    Pause-End
+}
+
+function Clean-Only {
+
+    Write-Host ""
+    Write-Host "[+] Cleaning AnyDesk leftovers..." -ForegroundColor Yellow
+
+    # Kill process
+    Get-Process *AnyDesk* -ErrorAction SilentlyContinue | Stop-Process -Force
+
+    # Remove config files
+    $extraFiles = @(
+        "$env:ProgramData\AnyDesk\system.conf",
+        "$env:ProgramData\AnyDesk\service.conf"
+    )
+
+    foreach ($file in $extraFiles) {
+
+        if (Test-Path $file) {
+
+            attrib -h -s $file 2>$null
+            Remove-Item $file -Force -ErrorAction SilentlyContinue
+
+            Write-Host "[✓] Removed: $file"
+        }
+    }
+
+    # Remove folders
+    $folders = @(
+        "$env:ProgramData\AnyDesk",
+        "$env:AppData\AnyDesk",
+        "$env:LocalAppData\AnyDesk"
+    )
+
+    foreach ($folder in $folders) {
+
+        if (Test-Path $folder) {
+
+            attrib -h -s "$folder" /S /D 2>$null
+            Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
+
+            Write-Host "[✓] Removed Folder: $folder"
+        }
+    }
+
+    Write-Host ""
+    Write-Host "[✓] Cleanup Finished" -ForegroundColor Green
+
+    Pause-End
+}
+
+function Full-Uninstall {
+
+    Write-Host ""
+    Write-Host "[+] Starting Full AnyDesk Removal..." -ForegroundColor Cyan
+
+    # Kill process
+    Get-Process *AnyDesk* -ErrorAction SilentlyContinue | Stop-Process -Force
+
+    # Stop Service
+    $service = Get-Service -Name "AnyDesk" -ErrorAction SilentlyContinue
+
+    if ($service) {
+
+        Stop-Service -Name "AnyDesk" -Force -ErrorAction SilentlyContinue
+        sc.exe delete "AnyDesk" | Out-Null
+
+        Write-Host "[✓] Service Removed"
+    }
+
+    # Official uninstall
+    $paths = @(
+        "$env:ProgramFiles\AnyDesk\AnyDesk.exe",
+        "${env:ProgramFiles(x86)}\AnyDesk\AnyDesk.exe"
+    )
+
+    foreach ($path in $paths) {
+
+        if (Test-Path $path) {
+
+            Start-Process `
+                -FilePath $path `
+                -ArgumentList "--silent --remove" `
+                -Wait `
+                -NoNewWindow
+
+            Write-Host "[✓] Official Uninstall Completed"
+        }
+    }
+
+    # Kill again
+    Get-Process *AnyDesk* -ErrorAction SilentlyContinue | Stop-Process -Force
+
+    # Remove config files
+    $extraFiles = @(
+        "$env:ProgramData\AnyDesk\system.conf",
+        "$env:ProgramData\AnyDesk\service.conf"
+    )
+
+    foreach ($file in $extraFiles) {
+
+        if (Test-Path $file) {
+
+            attrib -h -s $file 2>$null
+            Remove-Item $file -Force -ErrorAction SilentlyContinue
+
+            Write-Host "[✓] Removed: $file"
+        }
+    }
+
+    # Remove folders
+    $folders = @(
+        "$env:ProgramFiles\AnyDesk",
+        "${env:ProgramFiles(x86)}\AnyDesk",
+        "$env:ProgramData\AnyDesk",
+        "$env:AppData\AnyDesk",
+        "$env:LocalAppData\AnyDesk"
+    )
+
+    foreach ($folder in $folders) {
+
+        if (Test-Path $folder) {
+
+            attrib -h -s "$folder" /S /D 2>$null
+
+            takeown /f "$folder" /r /d y 2>$null | Out-Null
+            icacls "$folder" /grant administrators:F /t 2>$null | Out-Null
+
+            Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
+
+            Write-Host "[✓] Removed Folder: $folder"
+        }
+    }
+
+    # Registry cleanup
+    $regKeys = @(
+        "HKCU:\Software\AnyDesk",
+        "HKLM:\SOFTWARE\AnyDesk",
+        "HKLM:\SOFTWARE\WOW6432Node\AnyDesk",
+        "HKLM:\SYSTEM\CurrentControlSet\Services\AnyDesk",
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AnyDesk"
+    )
+
+    foreach ($key in $regKeys) {
+
+        if (Test-Path $key) {
+
+            Remove-Item $key -Recurse -Force -ErrorAction SilentlyContinue
+
+            Write-Host "[✓] Registry Removed: $key"
+        }
+    }
+
+    # Startup cleanup
+    $startupKeys = @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run",
+        "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run"
+    )
+
+    foreach ($skey in $startupKeys) {
+
+        try {
+
+            Remove-ItemProperty `
+                -Path $skey `
+                -Name "AnyDesk" `
+                -ErrorAction SilentlyContinue
+
+        } catch {}
+    }
+
+    # Scheduled tasks cleanup
+    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
+        $_.TaskName -like "*AnyDesk*"
+    } | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
+
+    Write-Host ""
+    Write-Host "[✓] AnyDesk Fully Removed" -ForegroundColor Green
+
+    Pause-End
+}
+
+# =========================================================
+# MENU
+# =========================================================
+
+do {
+
+    Clear-Host
+
+    Write-Host "=====================================" -ForegroundColor Cyan
+    Write-Host "        AnyDesk Toolkit"
+    Write-Host "=====================================" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "1 - Check if AnyDesk installed"
+    Write-Host "2 - Show AnyDesk version"
+    Write-Host "3 - Cleanup leftovers only"
+    Write-Host "4 - Full uninstall + cleanup"
+    Write-Host "5 - Exit"
+    Write-Host ""
+
+    $choice = Read-Host "Select option"
+
+    switch ($choice) {
+
+        "1" { Check-Installed }
+        "2" { Show-Version }
+        "3" { Clean-Only }
+        "4" { Full-Uninstall }
+        "5" { break }
+
+        default {
+
+            Write-Host ""
+            Write-Host "[X] Invalid Choice" -ForegroundColor Red
+            Start-Sleep 2
+        }
+    }
+
+} while ($choice -ne "5")
+
